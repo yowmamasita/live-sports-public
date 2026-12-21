@@ -7,7 +7,7 @@ Multi-source live sports streaming server that aggregates channels from multiple
 ## How it works
 
 1. **Fetches channels** from all sources on startup and every 30 minutes
-2. **Gets DaddyLive tickets** — since December 2026 DaddyLive's player only plays after a Cloudflare Turnstile check, so each channel needs a ticket redeemed with a Turnstile token (see `DL_TURNSTILE_URL` below). A ticket lasts 12 hours and is kept across restarts
+2. **Gets DaddyLive tickets** — since December 2026 DaddyLive's player only plays after a Cloudflare Turnstile check, so each channel needs a ticket redeemed with a Turnstile token (see `DL_TURNSTILE_URL` below). A ticket lasts 12 hours and is kept across restarts. DaddyLive channels are listed without a health check and fetched only when you start one, because its edge refuses an IP that pulls tokens for many channels at once
 3. **Health-checks** every channel — DaddyLive channels get a lightweight playlist validation; other sources have the first 512 KB of a live segment probed with `ffprobe` to verify video + audio
 4. **Serves an M3U playlist** with only working channels at `/playlist.m3u`
 5. **Streams HLS** through a proxy that rewrites playlist URLs to relative paths, forwards byte-range requests, and preserves upstream `Content-Type` — works behind reverse proxies and tunnels without configuration
@@ -46,7 +46,7 @@ Images are automatically built and pushed on every commit to `main`.
 |----------|-------------|
 | `BASE_URL` | Override the base URL used in M3U playlist entries (e.g. `http://myserver:8765`). Without this, the server auto-detects its LAN IP. Set this when running in Docker, behind a reverse proxy, or when accessing via a hostname. No trailing slash. |
 | `DL_TURNSTILE_URL` | A Cloudflare Turnstile solver for DaddyLive. The server POSTs `{"url", "sitekey", "action"}` as JSON and expects `{"token": "..."}` back. Without it DaddyLive channels are left out of the playlist (every other source works as before) and `/healthz` says why. The solver has to answer within about two minutes; a headless browser that renders the widget, as in the [Turnstile docs](https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/), is enough. |
-| `DL_TICKETS_PER_SCAN` | How many new DaddyLive tickets one health check may redeem (default 6), so ~270 channels are covered over a couple of hours instead of in one burst. Playing a channel redeems its ticket right away. |
+| `DL_STARTS_PER_WINDOW` | How many new DaddyLive channels may start within 10 minutes (default 4). Starting more gets a 429 with `Retry-After`, so a script walking the playlist cannot get your IP refused by DaddyLive. A channel already playing is unaffected. |
 
 DaddyLive needs the `curl_cffi` and `cryptography` packages, which the `amd64` and `arm64`
 images include. The `arm/v7` image has no DaddyLive.
